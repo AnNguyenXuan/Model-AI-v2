@@ -177,6 +177,7 @@ class CsvDataProvider(MarketDataProvider):
             qv_idx = col_idx.get("quote_volume")
             tr_idx = col_idx.get("trades")
             tb_idx = col_idx.get("taker_buy_volume")
+            tbq_idx = col_idx.get("taker_buy_quote_volume")
             oi_idx = col_idx.get("open_interest")
             fr_idx = (
                 col_idx.get("latest_funding_rate")
@@ -206,6 +207,7 @@ class CsvDataProvider(MarketDataProvider):
                 qvol = float(row[qv_idx]) if (qv_idx is not None and qv_idx < len(row) and row[qv_idx]) else 0.0
                 trds = int(float(row[tr_idx])) if (tr_idx is not None and tr_idx < len(row) and row[tr_idx]) else 0
                 tbuy = float(row[tb_idx]) if (tb_idx is not None and tb_idx < len(row) and row[tb_idx]) else 0.0
+                tbq = float(row[tbq_idx]) if (tbq_idx is not None and tbq_idx < len(row) and row[tbq_idx]) else 0.0
                 oi_v = float(row[oi_idx]) if (oi_idx is not None and oi_idx < len(row) and row[oi_idx]) else 0.0
                 fr_v = float(row[fr_idx]) if (fr_idx is not None and fr_idx < len(row) and row[fr_idx]) else 0.0
                 candles.append(
@@ -219,6 +221,7 @@ class CsvDataProvider(MarketDataProvider):
                         quote_volume=qvol,
                         trades=trds,
                         taker_buy_volume=tbuy,
+                        taker_buy_quote_volume=tbq,
                         open_interest=oi_v,
                         funding_rate=fr_v,
                     )

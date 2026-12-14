@@ -23,8 +23,9 @@ Gọi $c^{(4\text{h})}_{\tau(t)}$ là cây nến `4H` gần nhất **đã đóng
 - Các trạng thái giao thoa còn lại $\implies$ Đứng ngoài.
 
 ### Trạm 2 — Động cơ Lõi: Đột biến Dòng tiền Chủ động (`24H Net Taker USD Delta Z-Score`)
-1. **Dòng tiền chủ động ròng bằng USD trên từng nến `1H` thứ $k$:**
-   $$\text{DeltaUSD}_k = \text{QuoteVol}_k \times \left(2 \cdot \frac{\text{TakerBuyVol}_k}{\text{Vol}_k} - 1\right)$$
+1. **Dòng tiền chủ động ròng bằng USD trên từng nến `1H` thứ $k$** (dùng trực tiếp trường `taker_buy_quote_volume` từ Binance Klines API):
+   $$\text{DeltaUSD}_k = 2 \cdot \text{TakerBuyQuoteVol}_k - \text{QuoteVol}_k$$
+   *(Fallback nếu nguồn dữ liệu không có `taker_buy_quote_volume`: $\text{QuoteVol}_k \times (2 \cdot \text{TakerBuyVol}_k / \text{Vol}_k - 1)$.)*
 2. **Tích lũy trên cửa sổ 24 giờ (`delta_window_bars = 24`):**
    $$S_t = \sum_{k=t-23}^{t} \text{DeltaUSD}_k$$
 3. **Chuẩn hóa Z-Score so với đúng 168 giờ (7 ngày) liền trước (`zscore_window_bars = 168`):**

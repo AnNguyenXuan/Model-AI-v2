@@ -35,8 +35,18 @@ class Candle:
     quote_volume: float = 0.0
     trades: int = 0
     taker_buy_volume: float = 0.0
+    taker_buy_quote_volume: float = 0.0
     open_interest: float = 0.0
     funding_rate: float = 0.0
+
+    @property
+    def net_taker_usd_delta(self) -> float:
+        """Dòng tiền chủ động ròng bằng USD: ưu tiên công thức chính xác từ `taker_buy_quote_volume`."""
+        if self.taker_buy_quote_volume > 0.0:
+            return 2.0 * self.taker_buy_quote_volume - self.quote_volume
+        if self.volume > 0.0 and self.quote_volume > 0.0:
+            return self.quote_volume * (2.0 * self.taker_buy_volume / self.volume - 1.0)
+        return 0.0
 
     @property
     def range(self) -> float:

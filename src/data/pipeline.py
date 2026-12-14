@@ -100,6 +100,7 @@ def resample_candles(candles: List[Candle], target_tf: str) -> List[Candle]:
                 quote_volume=sum(x.quote_volume for x in group),
                 trades=sum(x.trades for x in group),
                 taker_buy_volume=sum(x.taker_buy_volume for x in group),
+                taker_buy_quote_volume=sum(x.taker_buy_quote_volume for x in group),
                 open_interest=group[-1].open_interest,
                 funding_rate=group[-1].funding_rate,
             )

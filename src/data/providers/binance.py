@@ -181,6 +181,7 @@ class BinanceProvider(MarketDataProvider):
                     quote_volume=c.quote_volume,
                     trades=c.trades,
                     taker_buy_volume=c.taker_buy_volume,
+                    taker_buy_quote_volume=c.taker_buy_quote_volume,
                     open_interest=oi_val,
                     funding_rate=fund_val,
                 )
@@ -298,6 +299,7 @@ class BinanceProvider(MarketDataProvider):
                         quote_volume=float(r[7]) if len(r) > 7 else 0.0,
                         trades=int(r[8]) if len(r) > 8 else 0,
                         taker_buy_volume=float(r[9]) if len(r) > 9 else 0.0,
+                        taker_buy_quote_volume=float(r[10]) if len(r) > 10 else 0.0,
                     )
                     for r in rows
                 ]

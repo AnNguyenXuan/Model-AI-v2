@@ -54,6 +54,12 @@ class TestPipelineAndIndicators(unittest.TestCase):
         self.assertEqual(b.open_interest, 530)
         self.assertAlmostEqual(b.funding_rate, 0.0003)
 
+    def test_net_taker_usd_delta_exact_and_fallback(self) -> None:
+        exact = Candle(0, 100, 110, 95, 105, volume=10, quote_volume=1000, taker_buy_volume=6, taker_buy_quote_volume=620)
+        self.assertAlmostEqual(exact.net_taker_usd_delta, 240.0)
+        fallback = Candle(0, 100, 110, 95, 105, volume=10, quote_volume=1000, taker_buy_volume=6)
+        self.assertAlmostEqual(fallback.net_taker_usd_delta, 200.0)
+
     def test_align_higher_timeframe_has_zero_lookahead(self) -> None:
         c1h = [Candle(i * 3600, 100, 101, 99, 100) for i in range(8)]
         c4h = resample_candles(c1h, "4h")  # ts=0 (đóng 14400) và ts=14400 (đóng 28800)

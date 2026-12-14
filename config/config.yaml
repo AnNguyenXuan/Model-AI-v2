@@ -36,23 +36,11 @@ data:
 
 features:
   entry_1h:
-    ema_20:  { func: ema, period: 20 }
-    ema_50:  { func: ema, period: 50 }
-    ema_200: { func: ema, period: 200 }
     atr_14:  { func: atr, period: 14 }
-    rsi_14:  { func: rsi, period: 14 }
-    adx_14:  { func: adx, period: 14 }
   trend_4h:
-    ema_20:  { func: ema, period: 20 }
     ema_50:  { func: ema, period: 50 }
     ema_200: { func: ema, period: 200 }
-    atr_14:  { func: atr, period: 14 }
-    adx_14:  { func: adx, period: 14 }
-  macro_1d:
-    ema_50:  { func: ema, period: 50 }
-    ema_200: { func: ema, period: 200 }
-    atr_14:  { func: atr, period: 14 }
-    rsi_14:  { func: rsi, period: 14 }
+  macro_1d: {}
 
 portfolio:
   max_total_open_signals: 1

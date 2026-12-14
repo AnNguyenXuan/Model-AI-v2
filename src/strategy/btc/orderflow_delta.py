@@ -53,38 +53,44 @@ class BtcOrderFlowDeltaStrategy(BaseStrategy):
     def compute_current_zscore(self, ctx: MarketContext) -> Optional[float]:
         """Tính Z-score của Net Taker USD Delta cộng dồn `delta_window_bars` so với `zscore_window_bars` trước đó."""
         bars = ctx.recent_1h_candles
-        needed = self.delta_window_bars + self.zscore_window_bars
+        dw = self.delta_window_bars
+        zw = self.zscore_window_bars
+        needed = dw + zw
         if len(bars) < needed:
             return None
 
-        # Chỉ dùng đúng đoạn cuối dài `needed` nến
-        window = bars[-needed:]
-        signed_q = []
-        for b in window:
-            if b.volume <= 0 or b.quote_volume <= 0:
-                signed_q.append(0.0)
-            else:
-                ratio = b.taker_buy_volume / b.volume
-                signed_q.append(b.quote_volume * (2.0 * ratio - 1.0))
+        deltas = [b.net_taker_usd_delta for b in bars[-needed:]]
+        cur_sum = sum(deltas[:dw])
+        rolls = [cur_sum]
+        for k in range(dw, needed):
+            cur_sum += deltas[k] - deltas[k - dw]
+            rolls.append(cur_sum)
 
-        # Tổng trượt `delta_window_bars` bằng prefix sum
-        ps = [0.0] * (len(signed_q) + 1)
-        for idx, val in enumerate(signed_q):
-            ps[idx + 1] = ps[idx] + val
-
-        dw = self.delta_window_bars
-        # Có đúng `zscore_window_bars + 1` giá trị rolling: `zscore_window_bars` giá trị trước + 1 giá trị hiện tại
-        rolls = [ps[k + 1] - ps[k + 1 - dw] for k in range(dw - 1, len(signed_q))]
-        if len(rolls) < self.zscore_window_bars + 1:
-            return None
-
-        prior = rolls[-(self.zscore_window_bars + 1) : -1]
-        cur_val = rolls[-1]
-        mean = sum(prior) / len(prior)
-        var = sum((x - mean) ** 2 for x in prior) / len(prior)
+        prior = rolls[:-1]
+        mean = sum(prior) / zw
+        var = sum((x - mean) ** 2 for x in prior) / zw
         if var <= 0.0:
             return None
-        return (cur_val - mean) / math.sqrt(var)
+        return (rolls[-1] - mean) / math.sqrt(var)
+
+    def _resolve_4h_trend(self, ctx: MarketContext) -> Optional[tuple[bool, bool, str]]:
+        """Kiểm tra xu hướng vĩ mô 4H (EMA50 vs EMA200). Trả về `(up_ok, dn_ok, note)` hoặc `None` nếu đứng ngoài."""
+        up_ok = self.allow_long
+        dn_ok = self.allow_short
+        if not self.require_4h_trend:
+            return up_ok, dn_ok, "2-way Unfiltered (1H)"
+
+        c4 = ctx.candle_4h
+        ema50_4h = ctx.features_4h.get("ema_50")
+        ema200_4h = ctx.features_4h.get("ema_200")
+        if c4 is None or ema50_4h is None or ema200_4h is None:
+            return None
+
+        if c4.close > ema50_4h > ema200_4h:
+            return up_ok, False, f"4H Tăng (Close {c4.close:,.1f} > EMA50 {ema50_4h:,.1f} > EMA200 {ema200_4h:,.1f})"
+        if c4.close < ema50_4h < ema200_4h:
+            return False, dn_ok, f"4H Giảm (Close {c4.close:,.1f} < EMA50 {ema50_4h:,.1f} < EMA200 {ema200_4h:,.1f})"
+        return None
 
     def evaluate(self, ctx: MarketContext) -> Optional[SignalCandidate]:
         c_now = ctx.candle_1h
@@ -98,29 +104,14 @@ class BtcOrderFlowDeltaStrategy(BaseStrategy):
         if (atr_val / c_now.close) < self.min_atr_pct:
             return None
 
+        trend = self._resolve_4h_trend(ctx)
+        if trend is None:
+            return None
+        up_allowed, dn_allowed, trend_note = trend
+
         z_val = self.compute_current_zscore(ctx)
         if z_val is None:
             return None
-
-        up_allowed = self.allow_long
-        dn_allowed = self.allow_short
-        trend_note = "2-way Unfiltered (1H)"
-
-        if self.require_4h_trend:
-            c4 = ctx.candle_4h
-            f4 = ctx.features_4h
-            ema50_4h = f4.get("ema_50")
-            ema200_4h = f4.get("ema_200")
-            if c4 is None or ema50_4h is None or ema200_4h is None:
-                return None
-            up_allowed = up_allowed and (c4.close > ema50_4h and ema50_4h > ema200_4h)
-            dn_allowed = dn_allowed and (c4.close < ema50_4h and ema50_4h < ema200_4h)
-            if c4.close > ema50_4h > ema200_4h:
-                trend_note = f"4H Tăng (Close {c4.close:,.1f} > EMA50 {ema50_4h:,.1f} > EMA200 {ema200_4h:,.1f})"
-            elif c4.close < ema50_4h < ema200_4h:
-                trend_note = f"4H Giảm (Close {c4.close:,.1f} < EMA50 {ema50_4h:,.1f} < EMA200 {ema200_4h:,.1f})"
-            else:
-                return None
 
         direction: Optional[Direction] = None
         setup_reason = ""

@@ -86,13 +86,16 @@ class LiveRunner:
         """Thực thi đúng 1 chu kỳ kiểm tra trên các nến ĐÃ ĐÓNG CỬA (UTC)."""
         ref_ts = int(time.time()) if now_ts is None else now_ts
 
+        feat_cfg = self.cfg.get("features", {})
+        need_1d = bool(feat_cfg.get("macro_1d"))
+
         raw_1h = self.provider.fetch_candles(self.symbol, self.tf_entry, limit=self.lookback_1h)
         raw_4h = self.provider.fetch_candles(self.symbol, self.tf_trend, limit=self.lookback_4h)
-        raw_1d = self.provider.fetch_candles(self.symbol, self.tf_macro, limit=self.lookback_1d)
+        raw_1d = self.provider.fetch_candles(self.symbol, self.tf_macro, limit=self.lookback_1d) if need_1d else []
 
         candles_1h = drop_unclosed_candles(clean_candles(raw_1h), self.tf_entry, now_ts=ref_ts)
         candles_4h = drop_unclosed_candles(clean_candles(raw_4h), self.tf_trend, now_ts=ref_ts)
-        candles_1d = drop_unclosed_candles(clean_candles(raw_1d), self.tf_macro, now_ts=ref_ts)
+        candles_1d = drop_unclosed_candles(clean_candles(raw_1d), self.tf_macro, now_ts=ref_ts) if need_1d else []
 
         if not candles_1h or not candles_4h:
             logger.warning("Không đủ nến 1H hoặc 4H đã đóng cửa để đánh giá.")
@@ -143,10 +146,9 @@ class LiveRunner:
                     self.store.update_signal(trade)
 
         # 2. Tính chỉ báo & đồng bộ đa khung không look-ahead
-        feat_cfg = self.cfg["features"]
-        features_1h = build_features(candles_1h, feat_cfg["entry_1h"])
-        features_4h = build_features(candles_4h, feat_cfg["trend_4h"])
-        features_1d = build_features(candles_1d, feat_cfg["macro_1d"])
+        features_1h = build_features(candles_1h, feat_cfg.get("entry_1h", {}))
+        features_4h = build_features(candles_4h, feat_cfg.get("trend_4h", {}))
+        features_1d = build_features(candles_1d, feat_cfg.get("macro_1d", {})) if need_1d else {}
 
         aligned_4h = align_higher_timeframe(candles_1h, self.tf_entry, candles_4h, self.tf_trend)
         aligned_1d = align_higher_timeframe(candles_1h, self.tf_entry, candles_1d, self.tf_macro)
