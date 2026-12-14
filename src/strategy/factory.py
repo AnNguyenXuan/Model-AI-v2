@@ -8,9 +8,7 @@ from typing import Any, Dict, List
 from src.data.pipeline import timeframe_to_seconds
 from src.risk.trade_planner import TradePlanner
 from src.strategy.base import BaseStrategy
-from src.strategy.btc.orderflow_delta import BtcOrderFlowDeltaStrategy
 from src.strategy.btc.orderflow_delta_v2 import BtcOrderFlowDeltaV2Strategy
-from src.strategy.btc.turtle_breakout import BtcTurtleBreakoutStrategy
 
 
 @dataclass
@@ -25,8 +23,6 @@ class EngineSpec:
 
 _STRATEGY_CLASSES = {
     "btc_orderflow_delta_v2_1h": BtcOrderFlowDeltaV2Strategy,
-    "btc_orderflow_delta_1h": BtcOrderFlowDeltaStrategy,
-    "btc_turtle_1h": BtcTurtleBreakoutStrategy,
 }
 
 

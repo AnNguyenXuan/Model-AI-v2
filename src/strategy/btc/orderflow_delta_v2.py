@@ -1,11 +1,13 @@
 """
-Chiến lược H2B V2 — 6-Station Order-Flow & Derivatives Microstructure Engine (1H + 4H).
+Chiến lược H2B-V2 — 6-Station Order-Flow & Derivatives Microstructure Engine (1H + 4H).
 
-Kế thừa lõi Trạm 1, Trạm 2 và thoát kênh Donchian từ `BtcOrderFlowDeltaStrategy`, bổ sung:
+Dây chuyền 6 trạm kiểm soát tuần tự (100% nhân quả — zero-lookahead):
+- Trạm 1 (Xu hướng vĩ mô 4H): Close_4H > EMA50_4H > EMA200_4H (BUY) | < (SELL).
+- Trạm 2 (Order-Flow 24H Z-Score): |Z-Score(24H Net Taker USD Delta / 168H)| >= 2.0.
 - Trạm 3 (Chống hấp thụ Limit): Close Location Efficiency >= `min_close_efficiency` (0.50).
 - Trạm 4 (Chống FOMO đòn bẩy): Open Interest 24H Change < `max_oi_24h_change_pct` (+3.5%).
 - Trạm 5 (Chi phí nuôi lệnh): Funding 8H ngược chiều <= `max_adverse_funding_8h` (+3 bps).
-- Trạm 6 (Định cỡ thích nghi): EWMA RiskMetrics Volatility Targeting (lambda = 0.94).
+- Trạm 6 (Định cỡ thích nghi & Thoát lệnh): EWMA Vol-Targeting (lambda = 0.94) + Donchian 36H Exit.
 """
 
 from __future__ import annotations
@@ -13,21 +15,33 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Optional
 
-from src.models import Direction, MarketContext, SignalCandidate
-from src.strategy.btc.orderflow_delta import BtcOrderFlowDeltaStrategy
+from src.models import Direction, MarketContext, SignalCandidate, TradePlan
+from src.strategy.base import BaseStrategy
 
 _HOURS_PER_YEAR = 365.0 * 24.0
 
 
-class BtcOrderFlowDeltaV2Strategy(BtcOrderFlowDeltaStrategy):
+class BtcOrderFlowDeltaV2Strategy(BaseStrategy):
     def __init__(
         self,
         cfg: Dict[str, Any],
         name: str = "btc_h2b_v2_orderflow",
-        label: str = "BTC H2B V2 QUANT",
+        label: str = "BTC H2B-V2 QUANT",
         tag: str = "H2BV2",
     ):
-        super().__init__(cfg, name=name, label=label, tag=tag)
+        self.name = name
+        self.label = label
+        self.tag = tag
+
+        # Trạm 1 & 2 — 4H EMA Regime + 24H Order-Flow Z-Score
+        self.delta_window_bars: int = int(cfg.get("delta_window_bars", 24))
+        self.zscore_window_bars: int = int(cfg.get("zscore_window_bars", 168))
+        self.zscore_threshold: float = float(cfg.get("zscore_threshold", 2.0))
+        self.exit_lookback: int = int(cfg.get("exit_lookback", 36))
+        self.require_4h_trend: bool = bool(cfg.get("require_4h_trend", True))
+        self.allow_long: bool = bool(cfg.get("allow_long", True))
+        self.allow_short: bool = bool(cfg.get("allow_short", True))
+        self.min_atr_pct: float = float(cfg.get("min_atr_pct", 0.001))
 
         # Trạm 3 — Anti-Absorption Close Efficiency
         self.min_close_efficiency: float = float(cfg.get("min_close_efficiency", 0.50))
@@ -48,6 +62,54 @@ class BtcOrderFlowDeltaV2Strategy(BtcOrderFlowDeltaStrategy):
         self.base_risk_pct: float = float(cfg.get("base_risk_pct", 0.50))
         self.min_risk_pct: float = float(cfg.get("min_risk_pct", 0.25))
         self.max_risk_pct: float = float(cfg.get("max_risk_pct", 0.75))
+
+        self._last_eval_ts: int = -1
+
+    def get_last_eval_ts(self) -> int:
+        return self._last_eval_ts
+
+    def set_last_eval_ts(self, ts: int) -> None:
+        self._last_eval_ts = ts
+
+    def compute_current_zscore(self, ctx: MarketContext) -> Optional[float]:
+        """Tính Z-score nhân quả của Net Taker USD Delta 24H so với 168H liền trước."""
+        bars = ctx.recent_1h_candles
+        dw = self.delta_window_bars
+        zw = self.zscore_window_bars
+        needed = dw + zw
+        if len(bars) < needed:
+            return None
+
+        deltas = [b.net_taker_usd_delta for b in bars[-needed:]]
+        cur_sum = sum(deltas[:dw])
+        rolls = [cur_sum]
+        for k in range(dw, needed):
+            cur_sum += deltas[k] - deltas[k - dw]
+            rolls.append(cur_sum)
+
+        prior = rolls[:-1]
+        mean = sum(prior) / zw
+        var = sum((x - mean) ** 2 for x in prior) / zw
+        if var <= 0.0:
+            return None
+        return (rolls[-1] - mean) / math.sqrt(var)
+
+    def _resolve_4h_trend(self, ctx: MarketContext) -> Optional[tuple[bool, bool, str]]:
+        """Kiểm tra xu hướng vĩ mô 4H (EMA50 vs EMA200). Trả về `(up_ok, dn_ok, note)` hoặc `None`."""
+        if not self.require_4h_trend:
+            return self.allow_long, self.allow_short, "2-way Unfiltered (1H)"
+
+        c4 = ctx.candle_4h
+        ema50_4h = ctx.features_4h.get("ema_50")
+        ema200_4h = ctx.features_4h.get("ema_200")
+        if c4 is None or ema50_4h is None or ema200_4h is None:
+            return None
+
+        if c4.close > ema50_4h > ema200_4h:
+            return self.allow_long, False, f"4H Tăng (Close {c4.close:,.1f} > EMA50 {ema50_4h:,.1f} > EMA200 {ema200_4h:,.1f})"
+        if c4.close < ema50_4h < ema200_4h:
+            return False, self.allow_short, f"4H Giảm (Close {c4.close:,.1f} < EMA50 {ema50_4h:,.1f} < EMA200 {ema200_4h:,.1f})"
+        return None
 
     def compute_ewma_annualized_vol(self, ctx: MarketContext) -> Optional[float]:
         """Tính độ biến động điều kiện năm hóa (8,760 giờ/năm) bằng EWMA RiskMetrics trên chuỗi nến 1H."""
@@ -151,3 +213,21 @@ class BtcOrderFlowDeltaV2Strategy(BtcOrderFlowDeltaStrategy):
             signal_tag=self.tag,
             risk_pct_override=risk_override,
         )
+
+    def should_exit(self, ctx: MarketContext, trade: TradePlan) -> Optional[str]:
+        c_now = ctx.candle_1h
+        if c_now.timestamp <= trade.timestamp:
+            return None
+        if len(ctx.recent_1h_candles) < self.exit_lookback + 1:
+            return None
+
+        prev_bars = ctx.recent_1h_candles[-(self.exit_lookback + 1) : -1]
+        if trade.direction == Direction.BUY:
+            exit_low = min(b.low for b in prev_bars)
+            if c_now.close < exit_low:
+                return f"Close 1H ({c_now.close:,.2f}) phá đáy Donchian {self.exit_lookback}H ({exit_low:,.2f})"
+        else:
+            exit_high = max(b.high for b in prev_bars)
+            if c_now.close > exit_high:
+                return f"Close 1H ({c_now.close:,.2f}) phá đỉnh Donchian {self.exit_lookback}H ({exit_high:,.2f})"
+        return None

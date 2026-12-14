@@ -99,9 +99,9 @@ class SignalCandidate:
     confidence: float
     trend_summary: str
     setup_reason: str
-    strategy_name: str = "core_4h_donchian"
-    strategy_label: str = "4H DONCHIAN"
-    signal_tag: str = "DC4H"
+    strategy_name: str = "btc_h2b_v2_orderflow"
+    strategy_label: str = "BTC H2B-V2 QUANT"
+    signal_tag: str = "H2BV2"
     risk_pct_override: Optional[float] = None
 
 
@@ -124,9 +124,9 @@ class TradePlan:
     confidence: float
     trend_summary: str
     setup_reason: str
-    strategy_name: str = "core_4h_donchian"
-    strategy_label: str = "4H DONCHIAN"
-    risk_pct: float = 0.75
+    strategy_name: str = "btc_h2b_v2_orderflow"
+    strategy_label: str = "BTC H2B-V2 QUANT"
+    risk_pct: float = 0.50
     status: TradeStatus = TradeStatus.ACTIVE
     tp1_hit_time: Optional[int] = None
     closed_time: Optional[int] = None

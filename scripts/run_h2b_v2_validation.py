@@ -1,6 +1,6 @@
 """
 SCRIPT KIỂM ĐỊNH ĐỊNH LƯỢNG ĐỘC LẬP CHO BTC H2B-V2 (6-STATION QUANT ORDER-FLOW):
-- So sánh trực diện H2B-V2 (Tín hiệu thuần & Full 6 Trạm) với H2B-V1 và BTC CORE (Donchian 96H)
+- Đánh giá H2B-V2 (Tín hiệu thuần Trạm 1..5 & Full 6 Trạm + EWMA VolTarget)
   trên 5 lát cắt thời gian (In-Sample, OOS-1, Sealed Vault, 5 năm đủ OI, và Toàn kỳ 7 năm 2020-2026).
 - Bao gồm chuỗi Ablation 6 trạm, bảng phân rã từng năm (2020->2026), Sortino, CVaR 99%,
   Mertens Non-Normal Sharpe SE và Deflated Sharpe Ratio (DSR).
@@ -26,9 +26,7 @@ from src.features.registry import build_features
 from src.models import Candle, Direction, SignalCandidate, TradePlan
 from src.risk.trade_planner import TradePlanner
 from src.strategy.base import BaseStrategy
-from src.strategy.btc.orderflow_delta import BtcOrderFlowDeltaStrategy
 from src.strategy.btc.orderflow_delta_v2 import BtcOrderFlowDeltaV2Strategy
-from src.strategy.btc.turtle_breakout import BtcTurtleBreakoutStrategy
 
 EULER_GAMMA = 0.5772156649015329
 
@@ -330,8 +328,6 @@ def main() -> None:
     ts_end = bars[-1].timestamp
 
     engines = [
-        ("BTC CORE (Donchian 96H + 4H EMA)", BtcTurtleBreakoutStrategy({"entry_lookback": 96, "exit_lookback": 36, "require_4h_trend": True})),
-        ("H2B V1 Baseline (Trạm 1+2, 0.50%)", BtcOrderFlowDeltaStrategy({"delta_window_bars": 24, "zscore_window_bars": 168, "zscore_threshold": 2.0, "exit_lookback": 36, "require_4h_trend": True})),
         ("H2B V2 Tín hiệu thuần (Trạm 1..5, 0.50%)", BtcOrderFlowDeltaV2Strategy({"min_close_efficiency": 0.50, "max_oi_24h_change_pct": 3.5, "max_adverse_funding_8h": 0.0003, "enable_vol_targeting": False})),
         ("H2B V2 FULL 6 TRẠM (+EWMA VolTarget 50%)", BtcOrderFlowDeltaV2Strategy({"min_close_efficiency": 0.50, "max_oi_24h_change_pct": 3.5, "max_adverse_funding_8h": 0.0003, "enable_vol_targeting": True, "vol_target_ann": 0.50})),
     ]

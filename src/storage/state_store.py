@@ -49,9 +49,9 @@ class StateStore:
                     confidence REAL NOT NULL,
                     trend_summary TEXT NOT NULL,
                     setup_reason TEXT NOT NULL,
-                    strategy_name TEXT NOT NULL DEFAULT 'core_4h_donchian',
-                    strategy_label TEXT NOT NULL DEFAULT '4H DONCHIAN',
-                    risk_pct REAL NOT NULL DEFAULT 0.75,
+                    strategy_name TEXT NOT NULL DEFAULT 'btc_h2b_v2_orderflow',
+                    strategy_label TEXT NOT NULL DEFAULT 'BTC H2B-V2 QUANT',
+                    risk_pct REAL NOT NULL DEFAULT 0.50,
                     status TEXT NOT NULL,
                     tp1_hit_time INTEGER,
                     closed_time INTEGER,
@@ -69,15 +69,15 @@ class StateStore:
             }
             if "strategy_name" not in cols:
                 conn.execute(
-                    "ALTER TABLE signals ADD COLUMN strategy_name TEXT NOT NULL DEFAULT 'core_4h_donchian'"
+                    "ALTER TABLE signals ADD COLUMN strategy_name TEXT NOT NULL DEFAULT 'btc_h2b_v2_orderflow'"
                 )
             if "strategy_label" not in cols:
                 conn.execute(
-                    "ALTER TABLE signals ADD COLUMN strategy_label TEXT NOT NULL DEFAULT '4H DONCHIAN'"
+                    "ALTER TABLE signals ADD COLUMN strategy_label TEXT NOT NULL DEFAULT 'BTC H2B-V2 QUANT'"
                 )
             if "risk_pct" not in cols:
                 conn.execute(
-                    "ALTER TABLE signals ADD COLUMN risk_pct REAL NOT NULL DEFAULT 0.75"
+                    "ALTER TABLE signals ADD COLUMN risk_pct REAL NOT NULL DEFAULT 0.50"
                 )
 
             conn.execute(

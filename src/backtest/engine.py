@@ -76,7 +76,7 @@ def run_multi_engine_backtest(
     engines: List[EngineSpec],
     backtest_cfg: Dict[str, Any],
     portfolio_cfg: Optional[Dict[str, Any]] = None,
-    display_symbol: str = "XAUUSD",
+    display_symbol: str = "BTCUSDT",
     entry_tf: str = "1h",
     trend_tf: str = "4h",
     macro_tf: str = "1d",
@@ -278,15 +278,15 @@ def run_backtest(
     strategy: BaseStrategy,
     planner: TradePlanner,
     backtest_cfg: Dict[str, Any],
-    display_symbol: str = "XAUUSD",
+    display_symbol: str = "BTCUSDT",
 ) -> Tuple[List[TradePlan], List[float], BacktestReport]:
     """Wrapper tương thích ngược cho chế độ đơn chiến lược (1-Engine)."""
     risk_pct = float(backtest_cfg.get("risk_per_trade_pct", planner.risk_pct))
     planner.risk_pct = risk_pct
     spec = EngineSpec(
-        name=getattr(strategy, "name", "core_4h_donchian"),
-        label=getattr(strategy, "label", "4H DONCHIAN"),
-        tag=getattr(strategy, "tag", "DC4H"),
+        name=getattr(strategy, "name", "btc_h2b_v2_orderflow"),
+        label=getattr(strategy, "label", "BTC H2B-V2 QUANT"),
+        tag=getattr(strategy, "tag", "H2BV2"),
         risk_pct=risk_pct,
         strategy=strategy,
         planner=planner,

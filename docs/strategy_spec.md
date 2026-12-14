@@ -6,7 +6,7 @@ Tài liệu đặc tả đầy đủ mô hình toán học của dây chuyền *
 
 ## 1. Triết lý Cốt lõi
 
-Trên thị trường Hợp đồng Tương lai Vĩnh cửu (`Perpetual Futures`), dòng tiền mua/bán chủ động bằng lệnh Market (`Net Taker USD Delta`) là tín hiệu dẫn dắt mạnh mẽ giúp vào lệnh sớm ngay từ nền tích lũy trước khi giá phá kênh xa. Tuy nhiên, bản `H2B V1` thuần Order-Flow vẫn chịu hai loại bẫy vi cấu trúc điển hình:
+Trên thị trường Hợp đồng Tương lai Vĩnh cửu (`Perpetual Futures`), dòng tiền mua/bán chủ động bằng lệnh Market (`Net Taker USD Delta`) là tín hiệu dẫn dắt mạnh mẽ giúp vào lệnh sớm ngay từ nền tích lũy trước khi giá phá kênh xa. Tuy nhiên, nếu chỉ dùng tín hiệu Order-Flow thuần thì vẫn chịu hai loại bẫy vi cấu trúc điển hình:
 1. **Bẫy Hấp thụ Sổ lệnh (Order-Book Absorption Trap):** Khối lượng lệnh Market Buy/Sell nổ rất lớn (`|Z| >= 2.0`), nhưng đâm thẳng vào bức tường lệnh `Limit` khổng lồ của tạo lập thị trường khiến giá bị dội ngược tạo râu nến dài.
 2. **Bẫy Cao trào Đòn bẩy Muộn (Crowded Leverage Climax):** Dòng tiền Taker nổ *sau khi* lượng Hợp đồng mở (`Open Interest`) đã tăng nóng suốt 24 giờ trước đó (hoặc Funding Rate đã nghiêng cực đoan) — báo hiệu đám đông đòn bẩy vào muộn, tạo bể thanh lý dày đặc ngay sau lưng giá và dễ bị quét Stop Loss.
 
@@ -68,16 +68,22 @@ Gọi $f_t$ là mức phí Funding 8H đã chốt gần nhất tính đến th�
 
 *(Khớp `Open[t+1]`, kiểm tra SL trước, chi phí thực tế: **`10 bps` Taker + `5 bps` Slippage + Funding 8H thật**)*
 
-### 3.1 Chuỗi Ablation Đóng góp của từng Trạm (Toàn kỳ 7 năm `2020–2026`)
+### 3.1 Tổng hợp 5 Giai đoạn Kiểm định (`scripts/run_h2b_v2_validation.py`)
 
-| Cấu hình tuần tự | Số lệnh | Win Rate | Profit Factor | Expectancy | Tổng R | Lợi suất vốn | Max DD | Sortino | DSR |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `BTC CORE` (`Donchian 96H`) | `280` | `29.3%` | `1.66` | `+0.467R` | `+130.73R` | `+84.25%` | `7.37% (-15.26R)` | `3.37` | `95.0%` |
-| `H2B V1` (Chỉ Trạm 1 + 2) | `197` | `36.0%` | `2.43` | `+0.849R` | `+167.30R` | `+122.96%` | `4.65% (-9.48R)` | `5.64` | `100.0%` |
-| `+ Trạm 3` (`CloseEff >= 0.50`) | `188` | `37.8%` | `2.55` | `+0.907R` | `+170.49R` | `+126.60%` | `4.65% (-9.49R)` | `5.98` | `100.0%` |
-| `+ Trạm 4` (`OI_24h < +3.5%`) | `156` | `41.0%` | `2.98` | `+1.075R` | `+167.67R` | `+123.92%` | `4.51% (-9.20R)` | `6.75` | `100.0%` |
-| `+ Trạm 5` (`Funding <= 3 bps`) | `151` | **`42.4%`** | **`3.15`** | **`+1.140R`** | **`+172.15R`** | `+129.01%` | **`4.51% (-9.20R)`** | `7.19` | `100.0%` |
-| **`+ Trạm 6` (`H2B-V2 Full`)** | **`151`** | **`42.4%`** | **`3.15`** | **`+1.140R`** | **`+172.15R`** | **`+159.05%`** | `5.15% (-9.20R)` | **`7.57`** | **`100.0%`** |
+| Giai đoạn kiểm định | Cấu hình `H2B-V2` | Số lệnh | Win Rate | Profit Factor | Expectancy | Tổng R | Lợi suất vốn | Max DD | Calmar |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **In-Sample 5 Năm** (`2020-01 → 2024-12`) | `Tín hiệu thuần (Trạm 1..5)` | `106` | `37.7%` | `3.05` | `+1.112R` | `+117.86R` | `+75.77%` | `4.51% (-9.20R)` | `2.67` |
+| | **`Full 6 Trạm (+EWMA VolTarget)`** | **`106`** | **`37.7%`** | **`3.05`** | **`+1.112R`** | **`+117.86R`** | **`+95.71%`** | **`5.15% (-9.20R)`** | **`2.81`** |
+| **Out-of-Sample 1** (`2025-01 → 2026-03`) | `Tín hiệu thuần (Trạm 1..5)` | `29` | `51.7%` | `2.11` | `+0.575R` | `+16.68R` | `+8.44%` | `1.98% (-3.99R)` | `3.39` |
+| | **`Full 6 Trạm (+EWMA VolTarget)`** | **`29`** | **`51.7%`** | **`2.11`** | **`+0.575R`** | **`+16.68R`** | **`+6.38%`** | **`2.41% (-3.99R)`** | **`2.11`** |
+| **Sealed Vault** (`2026-04 → 2026-12`) | `Tín hiệu thuần (Trạm 1..5)` | `16` | `56.2%` | `5.95` | `+2.350R` | `+37.61R` | `+20.14%` | `1.22% (-2.44R)` | `24.53` |
+| | **`Full 6 Trạm (+EWMA VolTarget)`** | **`16`** | **`56.2%`** | **`5.95`** | **`+2.350R`** | **`+37.61R`** | **`+24.43%`** | **`1.71% (-2.44R)`** | **`21.37`** |
+| **Kỷ nguyên đủ OI 5 Năm** (`2021-12 → 2026-12`) | `Tín hiệu thuần (Trạm 1..5)` | `111` | `40.5%` | `2.97` | `+1.078R` | `+119.69R` | `+77.63%` | `4.51% (-9.20R)` | `2.68` |
+| | **`Full 6 Trạm (+EWMA VolTarget)`** | **`111`** | **`40.5%`** | **`2.97`** | **`+1.078R`** | **`+119.69R`** | **`+98.13%`** | **`5.15% (-9.20R)`** | **`2.82`** |
+| **Toàn kỳ 7 Năm** (`2020-01 → 2026-12`) | `Tín hiệu thuần (Trạm 1..5)` | `151` | `42.4%` | `3.15` | `+1.140R` | `+172.15R` | `+129.01%` | `4.51% (-9.20R)` | `2.83` |
+| | **`Full 6 Trạm (+EWMA VolTarget)`** | **`151`** | **`42.4%`** | **`3.15`** | **`+1.140R`** | **`+172.15R`** | **`+159.05%`** | **`5.15% (-9.20R)`** | **`2.86`** |
+
+> *Lưu ý dữ liệu:* Binance Data Vision chỉ cung cấp chuỗi lịch sử `Open Interest` từ `2021-12-01`, vì vậy trong giai đoạn `2020-01 → 2021-11` Trạm 4 tự động bỏ qua; giai đoạn `2021-12 → 2026-12` phản ánh đầy đủ cả 6 trạm.
 
 ### 3.2 Phân rã Hiệu suất Từng Năm (`2020` → `2026`)
 

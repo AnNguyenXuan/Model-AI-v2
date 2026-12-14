@@ -9,7 +9,7 @@ Tài liệu mô tả kiến trúc phần mềm, cơ chế đồng bộ 3 luồng
 ```mermaid
 flowchart TD
     subgraph Binance["Binance USDT-M Futures Public REST (No API Key)"]
-        K["/fapi/v1/klines<br/>(1H, 4H, 1D OHLC + QuoteVol + TakerBuy)"]
+        K["/fapi/v1/klines<br/>(1H, 4H OHLC + QuoteVol + TakerBuyQuoteVol)"]
         OI["/futures/data/openInterestHist<br/>(1H Open Interest)"]
         FR["/fapi/v1/fundingRate<br/>(8H Settled Funding Rate)"]
         TK["/fapi/v1/ticker/price<br/>(Instant Live Price)"]
@@ -36,7 +36,7 @@ flowchart TD
 | Module | File chính | Trách nhiệm kỹ thuật |
 | :--- | :--- | :--- |
 | **Data Ingestion** | `src/data/providers/binance.py`, `csv_provider.py` | Thu thập 3 luồng phái sinh công khai của Binance Futures ở chế độ Live (hoặc đọc file CSV 17 cột ở chế độ Backtest). Ghép `open_interest` và `funding_rate` theo nguyên tắc nhân quả nghiêm ngặt (`snapshot_ts <= candle_open_ts + 3600`). |
-| **Time-Series Pipeline** | `src/data/pipeline.py` | Khử trùng, loại bỏ nến lỗi giá, cắt bỏ nến chưa đóng (`drop_unclosed_candles`), kiểm tra đứt gãy chuỗi 24/7 (`validate_no_gaps`) và đồng bộ đa khung `1H -> 4H / 1D` không rò rỉ tương lai (`align_higher_timeframe`). |
+| **Time-Series Pipeline** | `src/data/pipeline.py` | Khử trùng, loại bỏ nến lỗi giá, cắt bỏ nến chưa đóng (`drop_unclosed_candles`), kiểm tra đứt gãy chuỗi 24/7 (`validate_no_gaps`) và đồng bộ đa khung `1H -> 4H` không rò rỉ tương lai (`align_higher_timeframe`). |
 | **Feature Engine** | `src/features/indicators.py`, `registry.py` | Tính chỉ báo kỹ thuật thuần nhân quả (`EMA`, `ATR` chuẩn Wilder, `RSI`, `ADX`, `MACD`), trả `None` trong giai đoạn warm-up. |
 | **6-Station Strategy** | `src/strategy/btc/orderflow_delta_v2.py` | Thực thi tuần tự 6 trạm kiểm soát: `4H EMA Regime` $\to$ `24H Net Taker USD Delta Z-Score` $\to$ `Close Efficiency >= 0.50` $\to$ `OI_24h < +3.5%` $\to$ `Funding_8h <= +3 bps` $\to$ `EWMA (λ=0.94) Volatility Targeting`, cùng hàm thoát lệnh chủ động `should_exit` (`Donchian 36H`). |
 | **Risk & Lifecycle** | `src/risk/trade_planner.py` | Nhận `risk_pct_override` động từ Trạm 6 (`0.25%..0.75%`), tính khoảng cách `SL = 2.5 × ATR(14)_1H`, khóa trần đòn bẩy vật lý `max_leverage <= 2.0x`, kiểm tra `SL_HIT` ưu tiên trước (worst-case). |

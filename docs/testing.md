@@ -44,6 +44,6 @@ python scripts/download_h2b_v2_history.py
 # 2. Chạy Backtest chuẩn qua CLI chính (xuất danh sách lệnh ra logs/backtest_trades_btc_h2b_v2.csv)
 python main.py --mode backtest --config config/config.yaml
 
-# 3. Chạy báo cáo đối chiếu đầy đủ H2B-V2 vs H2B-V1 & BTC CORE (5 giai đoạn + Funding 8H thật)
+# 3. Chạy báo cáo kiểm định định lượng H2B-V2 (5 giai đoạn + Funding 8H thật)
 python scripts/run_h2b_v2_validation.py
 ```
