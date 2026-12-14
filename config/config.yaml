@@ -1,0 +1,139 @@
+# ==============================================================================
+# CẤU HÌNH PRODUCTION — BITCOIN H2B-V2 (6-STATION QUANT ORDER-FLOW & DERIVATIVES)
+# ==============================================================================
+# Repo độc lập vận hành 24/7 trên Binance USDT-M Futures (Signal-Only qua Telegram).
+# - Container riêng: `btc-h2b-v2-signal-bot` (không xung đột với bất kỳ bot nào khác trên VPS).
+# - Nguồn dữ liệu công khai 3 luồng (không cần Binance API Key):
+#   1. `/fapi/v1/klines`                (1H & 4H OHLCV + QuoteVolume + TakerBuyVolume)
+#   2. `/futures/data/openInterestHist` (1H Open Interest phục vụ Trạm 4 Anti-Crowding)
+#   3. `/fapi/v1/fundingRate`           (8H Funding Rate phục vụ Trạm 5 Carry Cap)
+# - Kill-switch: Lỗ lũy kế từ đỉnh <= -12.0R (hoặc Equity DD >= 8.0%) -> dừng kiểm toán.
+
+symbol: "BTCUSDT"
+display_symbol: "BTCUSDT"
+market_profile: "crypto_24_7"
+
+timeframes:
+  entry: "1h"
+  trend: "4h"
+  macro: "1d"
+
+data:
+  provider: "binance"
+  binance:
+    market: "futures"              # BẮT BUỘC dùng Binance USDT-M Futures
+    enrich_derivatives: true       # Tự động gắn nhân quả Open Interest & Funding 8H khi chạy Live
+    timeout_sec: 15
+    max_retries: 3
+    retry_backoff_sec: 2.0
+    live_lookback_entry: 300       # Đủ tính 24h+168h Z-score + EWMA Vol + OI 24h + Donchian 36H
+    live_lookback_trend: 260       # Đủ tính EMA200 khung 4H
+    live_lookback_macro: 100
+  csv:
+    path_entry: "data/history/BTCUSDT_futures_1h_2020_2026_v2.csv"
+    path_trend: ""
+    path_macro: ""
+
+features:
+  entry_1h:
+    ema_20:  { func: ema, period: 20 }
+    ema_50:  { func: ema, period: 50 }
+    ema_200: { func: ema, period: 200 }
+    atr_14:  { func: atr, period: 14 }
+    rsi_14:  { func: rsi, period: 14 }
+    adx_14:  { func: adx, period: 14 }
+  trend_4h:
+    ema_20:  { func: ema, period: 20 }
+    ema_50:  { func: ema, period: 50 }
+    ema_200: { func: ema, period: 200 }
+    atr_14:  { func: atr, period: 14 }
+    adx_14:  { func: adx, period: 14 }
+  macro_1d:
+    ema_50:  { func: ema, period: 50 }
+    ema_200: { func: ema, period: 200 }
+    atr_14:  { func: atr, period: 14 }
+    rsi_14:  { func: rsi, period: 14 }
+
+portfolio:
+  max_total_open_signals: 1
+
+engines:
+  - name: "btc_h2b_v2_orderflow"
+    type: "btc_orderflow_delta_v2_1h"
+    label: "BTC H2B-V2 QUANT"
+    tag: "H2BV2"
+    enabled: true
+    risk_per_trade_pct: 0.50       # Rủi ro chuẩn 0.50%, co giãn [0.25%..0.75%] theo EWMA Vol-Targeting
+    strategy:
+      # Trạm 1 & 2: 4H Dual-EMA Regime + 24H Net Taker USD Delta Z-Score
+      delta_window_bars: 24
+      zscore_window_bars: 168
+      zscore_threshold: 2.0
+      exit_lookback: 36
+      require_4h_trend: true
+      allow_long: true
+      allow_short: true
+      min_atr_pct: 0.001
+      # Trạm 3: Chống bẫy hấp thụ tường Limit (Close Location Efficiency >= 0.50)
+      min_close_efficiency: 0.50
+      # Trạm 4: Chống cao trào FOMO đòn bẩy muộn (Open Interest 24H < +3.5%)
+      oi_lookback_bars: 24
+      max_oi_24h_change_pct: 3.5
+      # Trạm 5: Kiểm soát chi phí nuôi lệnh (Funding 8H ngược chiều <= +3 bps)
+      max_adverse_funding_8h: 0.0003
+      # Trạm 6: Định cỡ vị thế thích nghi (EWMA RiskMetrics lambda = 0.94)
+      enable_vol_targeting: true
+      ewma_lambda: 0.94
+      vol_target_ann: 0.50
+      base_risk_pct: 0.50
+      min_risk_pct: 0.25
+      max_risk_pct: 0.75
+    risk:
+      sl_mode: "atr"
+      exit_mode: "signal_exit"
+      sl_atr_mult: 2.5
+      min_sl_pct: 0.0025
+      max_leverage: 2.0
+      tp1_rr: 2.0
+      tp2_rr: 6.0
+      max_active_signals: 1
+      cooldown_bars_after_close: 1
+      max_holding_bars: 1440
+
+backtest:
+  provider: "csv"
+  start_date: "2020-01-15"
+  end_date: null
+  initial_capital: 10000.0
+  execution_mode: "next_open"
+  spread_usd: 0.0
+  spread_bps: 15.0                 # 10bps taker + 5bps trượt giá thực tế
+  tp1_close_ratio: 0.0
+  export_csv_name: "backtest_trades_btc_h2b_v2.csv"
+
+live:
+  candle_close_delay_sec: 10
+  poll_sleep_max_sec: 30
+  heartbeat_hour_utc: 1
+  max_consecutive_errors: 3
+  slippage_log_path: "logs/btc_h2b_v2_slippage_log.csv"
+
+telegram:
+  enabled: true
+  display_timezone_offset_hours: 7
+  request_timeout_sec: 10
+  asset_name: "BITCOIN [H2B-V2 QUANT]"
+  asset_icon: "🟣"
+  bot_title: "BTC H2B-V2 BOT"
+  container_name: "btc-h2b-v2-signal-bot"
+  signal_footer: "Nhánh H2B-V2 6-Station Quant (Z>=2.0 + Eff>=0.50 + OI24h<3.5% + Funding<=3bps + EWMA VolTarget). Đặt SL cứng 2.5 ATR (đòn bẩy <= 2x), thoát khi có cảnh báo phá kênh 36H."
+
+storage:
+  db_path: "data/btc_h2b_v2_signals.db"
+
+logging:
+  level: "INFO"
+  dir: "logs"
+  filename: "btc_h2b_v2_bot.log"
+  max_bytes: 5242880
+  backup_count: 5

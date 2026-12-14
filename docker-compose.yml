@@ -1,0 +1,17 @@
+services:
+  btc-h2b-v2-signal-bot:
+    build: .
+    container_name: btc-h2b-v2-signal-bot
+    restart: unless-stopped
+    command: ["python", "main.py", "--mode", "live", "--config", "config/config.yaml"]
+    env_file:
+      - .env
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+      - ./logs:/app/logs
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
